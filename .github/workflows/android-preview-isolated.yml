@@ -49,6 +49,8 @@ jobs:
       - name: Build debug APK from this app source
         run: |
           npm run tauri -- android init --ci
+          npm run tauri -- icon app-icon.svg
+          test -s src-tauri/icons/icon.png
           npm run tauri -- android build --apk --debug
       - name: Verify exact APK manifest and debug signature
         run: |
