@@ -1,0 +1,36 @@
+name: Publish exact Android preview
+on:
+  push:
+    branches: [publish/verified-preview-20261211]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  promote:
+    if: github.repository == 'marcusdhaynes/Starborn'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SRC: 4469a53fc983482099c375d33314e49d78443402
+      RUN: "48790389125"
+      ARTIFACT: "16524833378"
+      INNER: Starborn-Android-Preview.apk
+      FILE: Starborn-Android-Preview.apk
+      EXPECT: a7df39997621a8ffbc38ccc9457a35230c1a7448147b463c5521dd876b232848
+      TAG: preview-apk-20261211-4469a53fc9
+    steps:
+      - name: Publish only the qualified bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/actions/runs/$RUN" --jq .head_sha)" = "$SRC"
+          test "$(gh api "repos/$repo/actions/runs/$RUN" --jq .conclusion)" = success
+          test "$(gh api "repos/$repo/actions/artifacts/$ARTIFACT" --jq .workflow_run.id)" = "$RUN"
+          gh api "repos/$repo/actions/artifacts/$ARTIFACT/zip" > candidate.zip
+          test "$(zipinfo -1 candidate.zip | grep -Fxc "$INNER")" = 1
+          unzip -p candidate.zip "$INNER" > "$FILE"
+          printf '%s  %s\n' "$EXPECT" "$FILE" | sha256sum --check --strict
+          printf '%s  %s\n' "$EXPECT" "$FILE" > SHA256SUMS.txt
+          gh release create "$TAG" "$FILE" SHA256SUMS.txt -R "$repo" --target "$SRC" --prerelease --latest=false --title "Android preview (December 11, 2026)" --notes "Separately installable Android preview (com.marcusdhaynes.starborn.preview). Not a Play Store or in-place update build. Android 14 emulator clean install and foreground launch verified. Account sign-in and live services were not qualified. Exact qualification: https://github.com/$repo/actions/runs/$RUN . SHA-256: $EXPECT."
