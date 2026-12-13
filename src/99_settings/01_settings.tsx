@@ -13,6 +13,7 @@ import GameplaySettings from './03_gameplay';
 import BackendSettings from './04_backend';
 import { useTranslation, arDict } from './language';
 import { UpdatesSection } from '../updates/UpdatesSection';
+import { SomnielLoginPanel } from '../somniel/SomnielLogin';
 
 // Import Firebase Client and Auth helpers
 import { auth, db } from '../firebase';
@@ -99,6 +100,7 @@ export default function SettingsWindow({ onClose, playTick, initialTab, autostar
   // -----------------------------------------------------------------
   const [currUser, setCurrUser] = useState<User | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState<boolean>(false);
+  const [isSomnielLoginOpen, setIsSomnielLoginOpen] = useState<boolean>(false);
   
   // Backend Draft state handlers
   const [hasUnsavedDraft, setHasUnsavedDraft] = useState<boolean>(false);
@@ -320,7 +322,7 @@ export default function SettingsWindow({ onClose, playTick, initialTab, autostar
               {sfxEnabled ? <Volume2 size={11} /> : <VolumeX size={11} />}
             </button>
 
-            {/* GOOGLE SIGN IN BUTTON */}
+            {/* GOOGLE SIGN IN BUTTON (existing Firestore sync; unchanged) */}
             {isAuthLoading ? (
               <div className="w-3 h-3 border border-stone-600 border-t-amber-500 rounded-full animate-spin" />
             ) : currUser ? (
@@ -425,6 +427,14 @@ export default function SettingsWindow({ onClose, playTick, initialTab, autostar
               TAB 2: BACKEND OPTIONS & MEMORY
               ===================================== */}
           <div className={currentTab === 'backend' ? 'flex flex-col flex-1 min-h-0 h-full' : 'hidden'}>
+            <button
+              onClick={() => setIsSomnielLoginOpen(true)}
+              className="flex items-center justify-center gap-1.5 text-[9px] font-mono uppercase bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 px-2 py-1.5 mb-2 rounded cursor-pointer border border-purple-500/35 transition-all shrink-0"
+              title="Somniel Login"
+            >
+              <LogIn size={10} />
+              <span>Somniel Login</span>
+            </button>
             <BackendSettings playTick={playTick} onDraftChange={handleDraftChange} />
           </div>
 
@@ -436,6 +446,32 @@ export default function SettingsWindow({ onClose, playTick, initialTab, autostar
           </div>
 
         </div>
+
+        {isSomnielLoginOpen && (
+          <div
+            className="absolute inset-0 z-[4300] bg-stone-950/97 overflow-y-auto p-4 select-text"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Somniel Login"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <span className="font-serif text-xs font-extrabold uppercase tracking-widest text-purple-200">
+                Somniel Login
+              </span>
+              <button
+                onClick={() => setIsSomnielLoginOpen(false)}
+                className="text-[9px] font-mono uppercase px-2.5 py-1 rounded cursor-pointer border bg-white/5 hover:bg-white/10 text-stone-300 border-white/5"
+              >
+                Close
+              </button>
+            </div>
+            <SomnielLoginPanel />
+            <p className="text-[10px] leading-relaxed text-stone-400 mt-4">
+              Cloud sync of characters and settings still uses the existing
+              Google Login (Firestore) button in the Settings header.
+            </p>
+          </div>
+        )}
 
         <div className="px-3 pb-3 shrink-0"><UpdatesSection /></div>
 
