@@ -1,6 +1,8 @@
 {
-  "name": "Gothic Character Sheet",
+  "name": "Starborn",
   "description": "A high-fidelity, gothic-themed D&D character sheet with a starry aesthetic.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

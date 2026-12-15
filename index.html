@@ -2,8 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My Google AI Studio App</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Starborn</title>
     <script>
       // Gracefully intercept and suppress MetaMask, Ethereum, or Web3 extension injection / connection errors
       // that commonly trigger inside sandboxed iframe previews in the AI Studio environment.
@@ -42,7 +42,7 @@
         }
       }, true);
     </script>
-  </head>
+  <style id="somniel-safe-area">:root{--somniel-sat:env(safe-area-inset-top,0px);--somniel-sab:env(safe-area-inset-bottom,0px)}body{padding-top:var(--somniel-sat);padding-bottom:var(--somniel-sab);box-sizing:border-box}#root{min-height:calc(100dvh - var(--somniel-sat) - var(--somniel-sab))}</style></head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
