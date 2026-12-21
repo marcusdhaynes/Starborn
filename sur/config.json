@@ -1,0 +1,66 @@
+{
+ "schema": "sur-container-config/2",
+ "appId": "starborn",
+ "name": "Starborn",
+ "repo": "marcusdhaynes/Starborn",
+ "channel": "stable",
+ "keyId": "somniel-sur-2026-1",
+ "publicKey": "pinned in container from core/src/pinned-keys.js (somniel-sur-2026-1); never fetched",
+ "manifestUrl": "https://marcusdhaynes.github.io/Starborn/sur/stable.json",
+ "blobBaseUrl": "https://marcusdhaynes.github.io/Starborn/sur/objects/",
+ "hostingStatus": "PROPOSED, not live-verified \u2014 Pages URL + ETag/304 are parent browser gates; some apps deploy elsewhere (DreamHost) and may need sur/ there instead",
+ "entrypoint": "index.html",
+ "minNativeVersion": "0.1.0",
+ "bridge": {
+  "min": 1,
+  "max": 1
+ },
+ "health": {
+  "timeoutMs": 8000,
+  "requiredChecks": [
+   "booted",
+   "first-render"
+  ]
+ },
+ "update": {
+  "minIntervalHours": 6,
+  "triggers": [
+   "launch",
+   "resume",
+   "manual"
+  ],
+  "backgroundPolling": false,
+  "etag": true,
+  "meteredSmallBytes": 2097152,
+  "largeBytes": 26214400,
+  "activate": "next-launch",
+  "rollback": "previous verified slot + quarantine",
+  "web": "no-op, never ribbon"
+ },
+ "bundle": {
+  "include": [
+   "dist"
+  ],
+  "stripPrefix": "dist/",
+  "exclude": [
+   "server.cjs"
+  ],
+  "note": "build:web ONLY. npm run build also emits dist/server.cjs (verified package.json) \u2014 builder hard-rejects server.cjs, exclude listed too. libs/node-domexception is build-time, out. base './' without GITHUB_PAGES."
+ },
+ "buildCommand": "npm ci && npm run build:web",
+ "shellToday": "Tauri src-tauri/ + React/Vite",
+ "android": "Tauri Android not initialized",
+ "desktop": "existing Tauri",
+ "blockers": [
+  "dist/game asset size unmeasured; 512MB games cache cap unconfirmed by Marcus",
+  "Controller/TV UI does not exist yet \u2014 companion is a config, not a playable TV game",
+  "Console native = per-title platform approval only (Xbox/PS/Nintendo); no fake native",
+  "Supabase/Firebase + Somniel Login in container unproven"
+ ],
+ "status": "uniform Pheme-pattern container staged 2026-12-21; NOT pushed/compiled/on-device",
+ "identity": {
+  "applicationId": "com.marcusdhaynes.starborn",
+  "baseId": "com.marcusdhaynes.starborn",
+  "note": "Existing Tauri identifier com.marcusdhaynes.starborn (src-tauri/tauri.conf.json, live 2026-12-21); no applicationId in repo. Verify Dec 14 signed APK package/keystore before signed release."
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "id": "com.marcusdhaynes.starborn",
+ "version": "1.0.0",
+ "vendor": "Somniel",
+ "type": "web",
+ "main": "index.html",
+ "title": "Starborn"
+}

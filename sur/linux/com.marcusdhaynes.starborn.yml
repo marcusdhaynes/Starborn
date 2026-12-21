@@ -1,0 +1,11 @@
+app-id: com.marcusdhaynes.starborn
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+command: starborn
+finish-args: [--share=network, --socket=wayland, --socket=fallback-x11, --device=dri]
+modules:
+  - name: starborn
+    buildsystem: simple
+    build-commands: [install -Dm755 starborn /app/bin/starborn]
+    sources: [{type: file, path: starborn}] # CI-produced Tauri binary
