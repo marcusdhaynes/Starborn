@@ -13,6 +13,7 @@ if kind=="notice":
     seg="\n".join(lines)[-3000:] or log[-1000:]
 else:
     # Prefer from first hard-error marker if near end, else tail
-    seg=log[-3400:]
+    errs=[l for l in log.splitlines() if re.search(r'VERIFY FAILED|SECRET|FAIL|Error:|error\[|npm error|Cannot|not found',l)]
+    seg=('\n'.join(errs[-25:])+'\n---tail---\n'+log[-1800:])[-3400:]
 seg=seg.replace("%","%25").replace("\r","").replace("\n","%0A")
 print(f"::{kind}::{seg}")
