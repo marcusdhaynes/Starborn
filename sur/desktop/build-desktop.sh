@@ -47,3 +47,4 @@ if python3 --version >/dev/null 2>&1; then PY=python3; else PY=python; fi
   --require 'bundled/bundled-release\.json$' \
   --forbid 'server\.cjs$' \
   --forbid 'bundled/sw\.js$'
+# rerun 2026-12-21: macOS job cancelled by runner capacity, no code failure
