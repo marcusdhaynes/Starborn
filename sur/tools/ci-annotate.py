@@ -13,6 +13,6 @@ if kind=="notice":
     seg="\n".join(lines)[-3000:] or log[-1000:]
 else:
     # Prefer from first hard-error marker if near end, else tail
-    seg=log[-7000:]
+    seg=log[-3400:]
 seg=seg.replace("%","%25").replace("\r","").replace("\n","%0A")
 print(f"::{kind}::{seg}")

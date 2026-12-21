@@ -8,7 +8,7 @@ iface,repo=pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2])
 allowed=set()
 for p in repo.rglob("*"):
  if p.is_file() and not any(x in p.parts for x in ("node_modules","dist",".git","sur")) and p.suffix in (".ts",".tsx",".js",".jsx",".json",".html"):
-  allowed|=set(re.findall(r'apiKey\s*[:=]\s*["\'](AIza[0-9A-Za-z_\-]{20,})',p.read_text(errors="ignore")))
+  allowed|=set(re.findall(r'apiKey["\']?\s*[:=]\s*["\'](AIza[0-9A-Za-z_\-]{20,})',p.read_text(errors="ignore")))
 bad=[]
 for p in iface.rglob("*"):
  if not p.is_file(): continue
