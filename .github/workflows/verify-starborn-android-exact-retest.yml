@@ -1,0 +1,97 @@
+# Independent exact retained Starborn APK retest. No build, signing or publication.
+name: Starborn retained signed APK API36 retest
+on:
+  push:
+    branches: [verify/starborn-android-exact-retest]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact:
+    if: github.repository == 'marcusdhaynes/Starborn' && github.ref == 'refs/heads/verify/starborn-android-exact-retest'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51363387344
+          artifact-ids: 17676325993
+          merge-multiple: true
+          path: sur/dist/android
+      - name: Verify retained APK bytes, source, legacy identity and signing continuity
+        shell: bash
+        run: |
+          set -euo pipefail
+          NEXT=sur/dist/android/Starborn-sur-v0.1.0-android.apk
+          test "$(cat sur/dist/android/source-commit.txt)" = '6b8d03472e1fa2fe400bf70696befa5f00358c7c'
+          (cd sur/dist/android && sha256sum -c SHA256SUMS)
+          printf '%s  %s\n' 'e6768249aaa867b02c4f63d08920214af85a86c9ee1580e5f36f131a1f3eb24a' "$NEXT" | sha256sum -c -
+          test "$(stat -c %s "$NEXT")" = 492279
+          curl --fail --location --retry 2 --proto '=https' --output /tmp/starborn-previous.apk https://github.com/marcusdhaynes/Starborn/releases/download/v0.1.28/Starborn-Android.apk
+          printf '%s  %s\n' '824a7dcf387351c3f83838a9b292d62088d2cdc08f4a31c60fad8b5469846b0f' /tmp/starborn-previous.apk | sha256sum -c -
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          for apk in /tmp/starborn-previous.apk "$NEXT"; do
+            "$TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/starborn-certs.txt
+            grep -q 'Verified using v2 scheme.*: true' /tmp/starborn-certs.txt
+            grep -q 'Verified using v3 scheme.*: true' /tmp/starborn-certs.txt
+            CERT=$(grep -oE 'certificate SHA-256 digest: [0-9a-fA-F:]+' /tmp/starborn-certs.txt | sed 's/.*: //' | tr -d ':' | tr 'A-F' 'a-f' | sort -u)
+            test "$CERT" = 'd17255354d3fa640acd1ca9c2d21fba06736a4661948ec08961ccba622bf5f57'
+            "$TOOLS/zipalign" -c -p 4 "$apk"
+            "$TOOLS/aapt" dump badging "$apk" | tee /tmp/starborn-badging.txt
+            grep -F "package: name='com.marcusdhaynes.starborn'" /tmp/starborn-badging.txt
+          done
+          "$TOOLS/aapt" dump badging /tmp/starborn-previous.apk > /tmp/previous-badging.txt
+          grep -F "versionCode='1028'" /tmp/previous-badging.txt
+          grep -F "native-code: 'arm64-v8a'" /tmp/previous-badging.txt
+          grep -F "versionCode='100001'" /tmp/starborn-badging.txt
+          echo 'Retained APK targetSdk35 versus legacy targetSdk37 is noted; no promotion or target compatibility claim.'
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python3 -m pip install pillow
+      - name: Enable hosted emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare exact acceptance wrapper with explicit ARM64 translation gate
+        shell: bash
+        run: |
+          cat > /tmp/starborn-api36-exact.sh <<'SH'
+          set -euo pipefail
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          serial="$(timeout --kill-after=5s 25s adb get-serialno | tr -d '\r')"
+          [[ "$serial" == emulator-* ]]
+          test "$(timeout --kill-after=5s 25s adb -s "$serial" shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          abi="$(timeout --kill-after=5s 25s adb -s "$serial" shell getprop ro.product.cpu.abilist | tr -d '\r')"
+          bridge="$(timeout --kill-after=5s 25s adb -s "$serial" shell getprop ro.dalvik.vm.native.bridge | tr -d '\r')"
+          printf 'Exact API36 emulator ABI=%s native bridge=%s\n' "$abi" "$bridge"
+          printf '%s\n' "$abi" | tr ',' '\n' | grep -Fx 'arm64-v8a' || { echo 'No ARM64 support for exact legacy APK; stop without install'; exit 1; }
+          [[ -n "$bridge" && "$bridge" != 0 ]] || { echo 'No actual native bridge; stop without install'; exit 1; }
+          exec bash sur/android/qualify-signed-upgrade.sh
+          SH
+      - name: Retest exact signed upgrade and theme on API36 supported software renderer
+        timeout-minutes: 18
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -memory 4096 -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: timeout --kill-after=15s 705s bash /tmp/starborn-api36-exact.sh
+      - name: Confirm the tested candidate remained exact
+        run: cd sur/dist/android && sha256sum -c SHA256SUMS
+      - name: Host diagnostics if emulator exits
+        if: failure()
+        run: |
+          free -m || true
+          df -h "$RUNNER_TEMP" || true
+          sudo dmesg | grep -Ei 'oom-kill|out of memory|killed process|segfault' | tail -n 30 || true
