@@ -10,8 +10,19 @@ public class MainActivity extends Activity {
   private static boolean local(android.net.Uri u){return u!=null&&"http".equals(u.getScheme())&&HOST.equals(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==80);}
   private WebView web; private SurUpdater sur; private final Handler h=new Handler(Looper.getMainLooper());
   @Override protected void onCreate(Bundle b){ super.onCreate(b);
+    requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
     sur=new SurUpdater(this); sur.onBoot();
-    web=new WebView(this); setContentView(web);
+    web=new WebView(this);
+    // Keep interactive web content inside actual system-bar bounds; exact
+    // emulator failure showed the toolbar overlaying top controls and the
+    // bottom Retrieve Map action being drawn under system navigation.
+    android.widget.FrameLayout root=new android.widget.FrameLayout(this); root.addView(web);
+    root.setOnApplyWindowInsetsListener((v,i)->{
+      if(android.os.Build.VERSION.SDK_INT>=30){android.graphics.Insets bars=i.getInsets(android.view.WindowInsets.Type.systemBars()); v.setPadding(bars.left,bars.top,bars.right,bars.bottom);}
+      else v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
+      return i;
+    });
+    setContentView(root);
     WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
     s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     web.setWebViewClient(new WebViewClient(){
