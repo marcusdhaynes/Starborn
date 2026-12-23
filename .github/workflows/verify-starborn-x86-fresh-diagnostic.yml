@@ -1,0 +1,80 @@
+name: Starborn exact retained APK fresh-only pure-x86 API34 diagnostic
+on:
+  push:
+    branches: [verify/starborn-x86-fresh-diagnostic]
+    paths:
+      - '.github/workflows/verify-starborn-x86-fresh-diagnostic.yml'
+      - 'sur/android/diagnose-fresh-x86.sh'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fresh-only:
+    if: github.repository == 'marcusdhaynes/Starborn' && github.ref == 'refs/heads/verify/starborn-x86-fresh-diagnostic'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: android-actions/setup-android@v4
+        with: {packages: 'platform-tools platforms;android-35 build-tools;35.0.0'}
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51363387344
+          artifact-ids: 17676325993
+          merge-multiple: true
+          path: sur/dist/android
+      - name: Check immutable artifact, signature, identity and ABI
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=sur/dist/android/Starborn-sur-v0.1.0-android.apk
+          test "$(cat sur/dist/android/source-commit.txt)" = '6b8d03472e1fa2fe400bf70696befa5f00358c7c'
+          (cd sur/dist/android && sha256sum -c SHA256SUMS)
+          printf '%s  %s\n' 'e6768249aaa867b02c4f63d08920214af85a86c9ee1580e5f36f131a1f3eb24a' "$APK" | sha256sum -c -
+          test "$(stat -c %s "$APK")" = 492279
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee /tmp/starborn-x86-cert.txt
+          grep -q 'Verified using v2 scheme.*: true' /tmp/starborn-x86-cert.txt
+          grep -q 'Verified using v3 scheme.*: true' /tmp/starborn-x86-cert.txt
+          CERT=$(grep -oE 'certificate SHA-256 digest: [0-9a-fA-F:]+' /tmp/starborn-x86-cert.txt | sed 's/.*: //' | tr -d ':' | tr 'A-F' 'a-f' | sort -u)
+          test "$CERT" = 'd17255354d3fa640acd1ca9c2d21fba06736a4661948ec08961ccba622bf5f57'
+          "$TOOLS/zipalign" -c -p 4 "$APK"
+          "$TOOLS/aapt" dump badging "$APK" > /tmp/starborn-x86-badging.txt
+          grep -F "package: name='com.marcusdhaynes.starborn' versionCode='100001'" /tmp/starborn-x86-badging.txt
+          grep -F "sdkVersion:'26'" /tmp/starborn-x86-badging.txt
+          ! grep -q '^native-code:' /tmp/starborn-x86-badging.txt
+          unzip -Z1 "$APK" | awk '/^lib\// {exit 1}'
+          echo 'Fresh exact Java-only candidate check. Legacy ARM APK is not installed in this test.'
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python3 -m pip install pillow
+      - name: Enable standard hosted x86 emulator accelerator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run fresh candidate only on pure x86 AOSP API34; record evidence before UI dump
+        timeout-minutes: 12
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -memory 3072 -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: timeout --kill-after=10s 360s bash sur/android/diagnose-fresh-x86.sh
+      - name: Upload synthetic diagnostic evidence (never publish APK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: starborn-retained-exact-fresh-x86-diagnostic
+          path: /tmp/starborn-fresh-x86/
+          if-no-files-found: warn
+          retention-days: 2
+      - name: Confirm tested APK remains exact
+        if: always()
+        run: (cd sur/dist/android && sha256sum -c SHA256SUMS)
