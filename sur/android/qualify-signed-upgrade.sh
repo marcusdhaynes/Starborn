@@ -47,6 +47,9 @@ tap_ui() { local l t r b; read -r l t r b <<< "$(ui "$1")"; adb shell input tap 
 open_settings() {
   local l t r b size width height x y
   if ui "Light" 1 >/dev/null && ui "Dark" 1 >/dev/null; then return 0; fi
+  # Current app starts at the tabletop (Nov 2026 migration); the dashboard
+  # circle is intentionally not shown until the actual Retrieve Map action.
+  if ui "Retrieve Map" 4 >/dev/null; then tap_ui "Retrieve Map"; sleep 2; fi
   adb exec-out screencap -p >/tmp/star-screen.png
   read -r width height <<< "$(python3 - <<'PY'
 from PIL import Image
