@@ -1,0 +1,26 @@
+name: Starborn ARM64 hosted runner qualification route capability probe (no APK)
+on:
+  push:
+    branches: [verify/starborn-x86-fresh-diagnostic]
+    paths: ['.github/workflows/verify-starborn-arm64-capability.yml']
+permissions:
+  contents: read
+jobs:
+  native-arm-capability:
+    if: github.repository == 'marcusdhaynes/Starborn' && github.ref == 'refs/heads/verify/starborn-x86-fresh-diagnostic'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 3
+    steps:
+      - name: Read only current native ARM64 virtualization and Android binder capabilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = aarch64
+          uname -srmo
+          if test -c /dev/kvm; then echo 'KVM device present'; ls -l /dev/kvm; else echo 'KVM device ABSENT; Cuttlefish cannot launch native virtual Android'; fi
+          if grep -E 'binder|ashmem' /proc/filesystems /proc/misc; then echo 'Android binder filesystem/misc registered'; else echo 'Android binder filesystem/misc not registered'; fi
+          if modinfo binder_linux >/dev/null 2>&1; then echo 'binder_linux module exists'; modinfo -F filename binder_linux; else echo 'binder_linux module ABSENT'; fi
+          if test -r "/boot/config-$(uname -r)"; then grep -E 'CONFIG_ANDROID_BINDER_IPC|CONFIG_ANDROID_BINDERFS|CONFIG_ASHMEM' "/boot/config-$(uname -r)" || true; fi
+          if command -v docker >/dev/null; then docker version --format '{{.Server.Arch}}' || true; fi
+          echo 'Probe reports host capability only. No APK downloaded, no VM/container started, no privilege or billing change.'
