@@ -39,6 +39,7 @@ jobs:
   android:
     needs: bundle
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
@@ -68,6 +69,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Exact signed .28 upgrade and local theme persistence
+        timeout-minutes: 18
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -75,7 +77,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash sur/android/qualify-signed-upgrade.sh
+          emulator-boot-timeout: 300
+          script: timeout --kill-after=15s 705s bash sur/android/qualify-signed-upgrade.sh
       - uses: actions/upload-artifact@v4
         with:
           name: sur-android-apk

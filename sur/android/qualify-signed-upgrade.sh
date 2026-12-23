@@ -4,6 +4,26 @@ PKG=com.marcusdhaynes.starborn
 APK=sur/dist/android/Starborn-sur-v0.1.0-android.apk
 OLD=/tmp/starborn-previous.apk
 test -s "$APK"; test -s "$OLD"
+test "${RUNNER_ENVIRONMENT:-}" = github-hosted || { echo "Hosted disposable runner required" >&2; exit 1; }
+# Bound every ADB operation, including failure diagnostics. Never operate
+# on a physical device or any preexisting user-data environment.
+ADB_BIN="$(command -v adb)"
+SERIAL="$(timeout --kill-after=5s 25s "$ADB_BIN" get-serialno | tr -d '\r')"
+[[ "$SERIAL" == emulator-* ]] || { echo "Refusing non-emulator device" >&2; exit 1; }
+adb() {
+  local limit=25 status=0
+  case "${1:-}" in
+    install|uninstall) limit=90 ;;
+    wait-for-device) limit=40 ;;
+    logcat|pull|exec-out) limit=20 ;;
+  esac
+  timeout --kill-after=5s "${limit}s" "$ADB_BIN" -s "$SERIAL" "$@" || status=$?
+  if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+    echo "ADB operation timed out: ${1:-unknown} (${limit}s)" >&2
+  fi
+  return "$status"
+}
+test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 || { echo "Refusing non-emulator device" >&2; exit 1; }
 # On failure, record the emulator's synthetic UI tree and relevant WebView errors.
 diag(){ local code=$?; if [ "$code" -ne 0 ]; then
  adb shell uiautomator dump /sdcard/sur-failure.xml >/dev/null 2>&1 || true
@@ -11,6 +31,7 @@ diag(){ local code=$?; if [ "$code" -ne 0 ]; then
  adb logcat -d -v brief -s chromium:V AndroidRuntime:E System.err:W | tail -n 160 || true
  fi; return "$code"; }
 trap diag EXIT
+trap 'exit 124' TERM INT
 adb wait-for-device
 echo "Emulator ABI list: $(adb shell getprop ro.product.cpu.abilist)"
 adb shell svc wifi disable
@@ -24,8 +45,10 @@ ui() {
   local query="$1" attempts="${2:-10}" attempt
   for attempt in $(seq 1 "$attempts"); do
     rm -f /tmp/star-ui.xml
-    adb shell uiautomator dump /sdcard/star-ui.xml >/dev/null 2>&1 || true
-    adb pull /sdcard/star-ui.xml /tmp/star-ui.xml >/dev/null 2>&1 || true
+    # A timed-out or failed dump must not reuse a previous hierarchy.
+    adb shell rm -f /sdcard/star-ui.xml >/dev/null 2>&1 || { sleep 1; continue; }
+    if ! adb shell uiautomator dump /sdcard/star-ui.xml >/dev/null 2>&1; then sleep 1; continue; fi
+    if ! adb pull /sdcard/star-ui.xml /tmp/star-ui.xml >/dev/null 2>&1; then sleep 1; continue; fi
     if QUERY="$query" python3 - <<'PY'
 import os,re,sys,xml.etree.ElementTree as E
 q=os.environ['QUERY'].casefold()
@@ -79,10 +102,13 @@ print(round(statistics.median((p[0]+p[1]+p[2])/3 for p in crop.getdata())))
 PY
 }
 assert_light() { local n; n=$(theme_luma); test "$n" -gt 125 || { echo "Light theme not visibly retained: luma=$n" >&2; exit 1; }; }
-adb uninstall "$PKG" >/dev/null 2>&1 || true
+echo "Stage: fresh signed candidate offline install and settings"
+installed="$(adb shell pm list packages "$PKG" | tr -d '\r')"
+if grep -Fxq "package:$PKG" <<< "$installed"; then echo "Refusing a preexisting Starborn install" >&2; exit 1; fi
 adb install "$APK"
 launch
 open_settings
+echo "Stage: exact official .28 legacy install"
 adb uninstall "$PKG"
 if ! adb install "$OLD"; then
   echo "Exact official .28 legacy APK could not install; do not substitute a fixture or mark ABI/data compatibility proven." >&2
@@ -90,6 +116,7 @@ if ! adb install "$OLD"; then
 fi
 launch
 open_settings
+echo "Stage: visible legacy theme change"
 tap_ui "Dark"
 sleep 1
 DARK=$(theme_luma)
@@ -97,11 +124,13 @@ tap_ui "Light"
 sleep 1
 LIGHT=$(theme_luma)
 test "$LIGHT" -gt 125; test "$((LIGHT-DARK))" -gt 45
+echo "Stage: legacy process restart and theme retention"
 adb shell am force-stop "$PKG"
 launch
 open_settings
 assert_light
 old_install=$(adb shell dumpsys package "$PKG" | grep -m1 firstInstallTime | tr -d '\r')
+echo "Stage: exact same-package signed candidate replacement"
 adb install -r "$APK"
 new_install=$(adb shell dumpsys package "$PKG" | grep -m1 firstInstallTime | tr -d '\r')
 test -n "$old_install"; test "$old_install" = "$new_install"

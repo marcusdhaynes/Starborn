@@ -1,0 +1,93 @@
+# Standalone test-only workflow. The release workflow watches sur-matrix.yml
+# and downloads every artifact from it; never place an unqualified APK there.
+name: Starborn bounded Android qualification (unpublished)
+on:
+  push:
+    branches: [verify/starborn-android-bounded]
+permissions:
+  contents: read
+jobs:
+  android:
+    if: github.repository == 'marcusdhaynes/Starborn' && github.ref == 'refs/heads/verify/starborn-android-bounded'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: bash sur/build-bundle.sh
+      - name: Build Android with existing app-specific signing identity (no publication)
+        shell: bash
+        # Suppress shell tracing of signing inputs; build/sign verification remains intact.
+        run: BASH_XTRACEFD=9 bash sur/android/build-apk.sh 9>/dev/null
+        env:
+          KEYSTORE_B64: ${{ secrets.STARBORN_ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.STARBORN_ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.STARBORN_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.STARBORN_ANDROID_KEY_PASSWORD }}
+          CERT_SHA256: ${{ vars.STARBORN_ANDROID_CERT_SHA256 }}
+      - name: Verify exact legacy APK and signed candidate upgrade compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --proto '=https' --output /tmp/starborn-previous.apk https://github.com/marcusdhaynes/Starborn/releases/download/v0.1.28/Starborn-Android.apk
+          printf '%s  %s\n' '824a7dcf387351c3f83838a9b292d62088d2cdc08f4a31c60fad8b5469846b0f' /tmp/starborn-previous.apk | sha256sum -c -
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          EXPECTED_PKG=com.marcusdhaynes.starborn
+          NEXT=sur/dist/android/Starborn-sur-v0.1.0-android.apk
+          for apk in /tmp/starborn-previous.apk "$NEXT"; do
+            "$TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee /tmp/starborn-certs.txt
+            grep -q 'Verified using v2 scheme.*: true' /tmp/starborn-certs.txt
+            grep -q 'Verified using v3 scheme.*: true' /tmp/starborn-certs.txt
+            "$TOOLS/zipalign" -c -p 4 "$apk"
+            "$TOOLS/aapt" dump badging "$apk" | grep -F "package: name='$EXPECTED_PKG'"
+          done
+          OLD=$("$TOOLS/apksigner" verify --print-certs /tmp/starborn-previous.apk | grep -oE 'certificate SHA-256 digest: [0-9a-fA-F:]+' | sed 's/.*: //' | tr -d ':' | tr 'A-F' 'a-f' | sort -u)
+          NEW=$("$TOOLS/apksigner" verify --print-certs "$NEXT" | grep -oE 'certificate SHA-256 digest: [0-9a-fA-F:]+' | sed 's/.*: //' | tr -d ':' | tr 'A-F' 'a-f' | sort -u)
+          test -n "$OLD" && test "$OLD" = "$NEW"
+          BASE=$("$TOOLS/aapt" dump badging /tmp/starborn-previous.apk | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p")
+          CODE=$("$TOOLS/aapt" dump badging "$NEXT" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p")
+          test "$CODE" -gt "$BASE"
+          (cd sur/dist/android && sha256sum Starborn-sur-v0.1.0-android.apk > SHA256SUMS && sha256sum -c SHA256SUMS)
+          printf '%s\n' "$GITHUB_SHA" > sur/dist/android/source-commit.txt
+      - name: Retain exact signed bytes as explicitly unqualified internal test artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: starborn-android-candidate-unqualified
+          path: |
+            sur/dist/android/Starborn-sur-v0.1.0-android.apk
+            sur/dist/android/SHA256SUMS
+            sur/dist/android/source-commit.txt
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python3 -m pip install pillow
+      - name: Enable hosted emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exact signed .28 upgrade and local theme persistence (bounded)
+        timeout-minutes: 18
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 300
+          script: timeout --kill-after=15s 705s bash sur/android/qualify-signed-upgrade.sh
+      - name: Reverify same exact bytes after passing the upgrade test
+        run: cd sur/dist/android && sha256sum -c SHA256SUMS && test "$(cat source-commit.txt)" = "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starborn-android-qualified-unpublished
+          path: |
+            sur/dist/android/Starborn-sur-v0.1.0-android.apk
+            sur/dist/android/SHA256SUMS
+            sur/dist/android/source-commit.txt
+          if-no-files-found: error
+          retention-days: 3
