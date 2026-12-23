@@ -4,6 +4,13 @@ PKG=com.marcusdhaynes.starborn
 APK=sur/dist/android/Starborn-sur-v0.1.0-android.apk
 OLD=/tmp/starborn-previous.apk
 test -s "$APK"; test -s "$OLD"
+# On failure, record the emulator's synthetic UI tree and relevant WebView errors.
+diag(){ local code=$?; if [ "$code" -ne 0 ]; then
+ adb shell uiautomator dump /sdcard/sur-failure.xml >/dev/null 2>&1 || true
+ adb shell cat /sdcard/sur-failure.xml 2>/dev/null || true
+ adb logcat -d -v brief -s chromium:V AndroidRuntime:E System.err:W | tail -n 160 || true
+ fi; return "$code"; }
+trap diag EXIT
 adb wait-for-device
 echo "Emulator ABI list: $(adb shell getprop ro.product.cpu.abilist)"
 adb shell svc wifi disable
