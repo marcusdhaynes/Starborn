@@ -70,8 +70,10 @@ a settings put system user_rotation 1
 a wm size 1280x800
 a wm density 160
 a mkdir -p /data/local/tmp
-docker cp "$OLD" "$NAME:/data/local/tmp/previous.apk"
-docker cp "$APK" "$NAME:/data/local/tmp/next.apk"
+# Docker cp deliberately cannot write into the private tmpfs mount view.
+# Stream the exact APK bytes through shell stdin within the guest instead.
+timeout --kill-after=3s 45s docker exec -i "$NAME" sh -c 'umask 022; cat > /data/local/tmp/previous.apk' < "$OLD"
+timeout --kill-after=3s 45s docker exec -i "$NAME" sh -c 'umask 022; cat > /data/local/tmp/next.apk' < "$APK"
 printf '%s\n' 'Native Android package manager uses same exact bytes'
 a sha256sum /data/local/tmp/previous.apk /data/local/tmp/next.apk | tee "$DIR/container-apk-hashes.txt"
 grep -F '824a7dcf387351c3f83838a9b292d62088d2cdc08f4a31c60fad8b5469846b0f' "$DIR/container-apk-hashes.txt"
