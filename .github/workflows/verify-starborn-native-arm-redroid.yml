@@ -1,0 +1,53 @@
+name: Starborn exact signed legacy to retained native ARM Android container qualification
+on:
+  push:
+    branches: [verify/starborn-x86-fresh-diagnostic]
+    paths: ['.github/workflows/verify-starborn-native-arm-redroid.yml','sur/android/qualify-native-arm-redroid.sh']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-arm-container:
+    if: github.repository == 'marcusdhaynes/Starborn' && github.ref == 'refs/heads/verify/starborn-x86-fresh-diagnostic'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51363387344
+          artifact-ids: 17676325993
+          merge-multiple: true
+          path: sur/dist/android
+      - name: Validate exact previously independently signed bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=sur/dist/android/Starborn-sur-v0.1.0-android.apk
+          test "$(cat sur/dist/android/source-commit.txt)" = '6b8d03472e1fa2fe400bf70696befa5f00358c7c'
+          (cd sur/dist/android && sha256sum -c SHA256SUMS)
+          printf '%s  %s\n' 'e6768249aaa867b02c4f63d08920214af85a86c9ee1580e5f36f131a1f3eb24a' "$APK" | sha256sum -c -
+          test "$(stat -c %s "$APK")" = 492279
+          curl --fail --location --retry 2 --proto '=https' --output /tmp/starborn-previous.apk https://github.com/marcusdhaynes/Starborn/releases/download/v0.1.28/Starborn-Android.apk
+          printf '%s  %s\n' '824a7dcf387351c3f83838a9b292d62088d2cdc08f4a31c60fad8b5469846b0f' /tmp/starborn-previous.apk | sha256sum -c -
+          echo 'Exact digests already independently verified apksigner v2/v3 and identical publisher certificate d17255354d3fa640acd1ca9c2d21fba06736a4661948ec08961ccba622bf5f57: run 51369821093 job158711471125. Android native install -r will enforce same signer again.'
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python3 -m pip install pillow
+      - name: Use disposable native ARM Linux kernel Android userspace; offline and no host data mounts
+        shell: bash
+        timeout-minutes: 12
+        run: timeout --kill-after=10s 650s bash sur/android/qualify-native-arm-redroid.sh
+      - name: Upload only synthetic diagnostic evidence, never APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: starborn-native-arm-redroid-exact-test
+          path: /tmp/starborn-arm-redroid/
+          if-no-files-found: warn
+          retention-days: 2
+      - name: Confirm retained APK unchanged
+        if: always()
+        run: (cd sur/dist/android && sha256sum -c SHA256SUMS)
