@@ -3,7 +3,7 @@
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-feature android:name="android.software.leanback" android:required="false"/>
  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
- <application android:label="Starborn" android:usesCleartextTraffic="false">
+ <application android:label="Starborn" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/sur_network_security">
   <activity android:name=".MainActivity" android:exported="true"
     android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|density">
    <intent-filter><action android:name="android.intent.action.MAIN"/>
