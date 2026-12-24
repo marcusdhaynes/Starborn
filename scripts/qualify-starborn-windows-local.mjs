@@ -16,17 +16,17 @@ const button=async txt=>{let ok=await ev(`(()=>{let e=[...document.querySelector
 async function focus(selector,txt){assert.equal(await ev(`(()=>{let x=document.querySelector(${JSON.stringify(selector)});if(!x||!x.getClientRects().length)return false;x.focus();x.select();return document.activeElement===x})()`),true,selector);await send('Input.insertText',{text:txt});}
 async function label(name,txt){assert.equal(await ev(`(()=>{let l=[...document.querySelectorAll('label')].find(l=>l.textContent.trim()===${JSON.stringify(name)});let x=l?.parentElement.querySelector('input');if(!x)return false;x.scrollIntoView({block:'center'});x.focus();x.select();return document.activeElement===x})()`),true,name);await send('Input.insertText',{text:txt});}
 const local=key=>ev('localStorage.getItem('+JSON.stringify(key)+')');
-async function hp(value){await wait(()=>ev("!!document.querySelector('[id='02_stats_life_component'] input')&&document.querySelector('[id='02_stats_life_component'] input').getClientRects().length>0"),'sheet HP control');await focus("[id='02_stats_life_component'] input",String(value));await wait(async()=>await local('vtt_hp_current')===String(value),'real HP update '+value);}
+async function hp(value){await wait(()=>ev(`!!document.querySelector("[id='02_stats_life_component'] input")&&document.querySelector("[id='02_stats_life_component'] input").getClientRects().length>0`),'sheet HP control');await focus("[id='02_stats_life_component'] input",String(value));await wait(async()=>await local('vtt_hp_current')===String(value),'real HP update '+value);}
 async function openCodex(){
  let p=await wait(()=>ev(`(()=>{let e=[...document.querySelectorAll('[class*="w-20 h-20 rounded-full border-2 cursor-pointer"]')].find(e=>{let q=e.getBoundingClientRect();return q.width>20&&q.height>20&&q.left>=0&&q.top>=0&&q.right<innerWidth&&q.bottom<innerHeight&&e.contains(document.elementFromPoint(q.left+q.width/2,q.top+q.height/2))});if(!e)return null;let q=e.getBoundingClientRect();return {x:q.left+q.width/2,y:q.top+q.height/2}})()`),'visible actual character orb');
  await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,x:p.x,y:p.y});await sleep(100);await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:p.x,y:p.y});
- await wait(()=>ev("document.body.innerText.includes('Hero Name')&&document.body.innerText.includes('Bind Codex')"),'actual character Codex');
+ await wait(()=>ev("document.body.innerText.toLowerCase().includes('hero name')&&document.body.innerText.toLowerCase().includes('bind codex')"),'actual character Codex');
 }
-async function openGame(){await click("button[aria-label='Open game sync']");await wait(()=>ev("document.body.innerText.includes('Host a game')"),'game menu')}
+async function openGame(){await click("button[aria-label='Open game sync']");await wait(()=>ev("document.body.innerText.toLowerCase().includes('host a game')"),'game menu')}
 try{
  await send('Network.enable');
  await send('Network.setBlockedURLs',{urls:['https://*.googleapis.com/*','https://*.firebaseio.com/*','https://*.supabase.co/*','https://subversion.ai.studio/*','https://*.gstatic.com/*','https://api.github.com/*']});
- await wait(()=>ev("!!document.querySelector('button[aria-label=\"Open game sync\"]')&&document.body.innerText.includes('Game Sync')"),'actual Starborn game UI');
+ await wait(()=>ev("!!document.querySelector('button[aria-label=\"Open game sync\"]')&&document.body.innerText.toLowerCase().includes('game sync')"),'actual Starborn game UI');
  assert.equal(await ev('location.origin'),'http://tauri.localhost');console.log('PASS actual installed WebView2 local origin');
  const files=JSON.parse(await fs.readFile(path.join(evidence,'asset-manifest.json'),'utf8'));
  if(phase==='first'){
@@ -45,7 +45,7 @@ try{
  const hp1= Math.min(47,max),hp2= Math.max(0,hp1-5);assert.notEqual(hp1,hp2);
  await hp(hp1);
  await openGame();await focus("input[placeholder='e.g. Lyra']",'Fixture GM');await focus("input[placeholder='e.g. The Starlight Circle']",'Fixture Offline Table');await button('Create game');
- await wait(()=>ev("document.body.innerText.includes('Local only — same device')&&document.body.innerText.includes('Fixture Offline Table')&&document.body.innerText.includes('Game is live')"),'truthful local-only game');
+ await wait(()=>ev("document.body.innerText.toLowerCase().includes('local only — same device')&&document.body.innerText.toLowerCase().includes('fixture offline table')&&document.body.innerText.toLowerCase().includes('game is live')"),'truthful local-only game');
  const reg=JSON.parse(await local('starborn_game_registry')||'{}'),code=Object.keys(reg).find(k=>reg[k].name==='Fixture Offline Table');assert.match(code,/^[A-Z2-9]{6}$/);
  await snap('native-local-game');await button('Leave game');
  await wait(async()=>!!(await local('starborn_game_save_'+code)),'actual local game snapshot');
@@ -56,7 +56,7 @@ try{
  let f=JSON.parse(await fs.readFile(path.join(evidence,'synthetic-state.json'),'utf8'));assert.equal(await local('vtt_hp_current'),String(f.hp2));assert.equal(await local('vtt_char_default_vtt_char_bio'),'Synthetic local character biography only.');assert.equal(await local('tabletop_is_thrown'),'false');
  await openCodex();assert.equal(await ev("([...document.querySelectorAll('label')].find(l=>l.textContent.trim()==='Hero Name')).parentElement.querySelector('input').value"),'Fixture Hero');assert.equal(await ev("document.querySelector(\"textarea[placeholder*='cosmic origins']\").value"),'Synthetic local character biography only.');await button('Cancel');
  console.log('PASS synthetic guest character and sheet retained across actual process exit/relaunch');
- await openGame();await button('Join a game');await focus("input[placeholder='e.g. M47KQ2']",f.code);await button('Join game');await wait(()=>ev("document.body.innerText.includes('Local only — same device')&&document.body.innerText.includes('Fixture Offline Table')&&document.body.innerText.includes('Game is live')"),'actual local saved-game rejoin GM');
+ await openGame();await button('Join a game');await focus("input[placeholder='e.g. M47KQ2']",f.code);await button('Join game');await wait(()=>ev("document.body.innerText.toLowerCase().includes('local only — same device')&&document.body.innerText.toLowerCase().includes('fixture offline table')&&document.body.innerText.toLowerCase().includes('game is live')"),'actual local saved-game rejoin GM');
  await wait(async()=>await local('vtt_hp_current')===String(f.hp1),'per-game HP restored not outside-game value');await snap('native-rejoin');await button('Leave game');console.log('PASS genuine local game rejoin restored exact previously saved HP and owner role after process reopen, no real account or external room');
  }
 }catch(e){try{let d=await ev("({text:document.body.innerText.slice(0,3200),buttons:[...document.querySelectorAll('button')].filter(b=>b.getClientRects().length).map(b=>({text:b.textContent.trim().slice(0,80),label:b.getAttribute('aria-label'),title:b.getAttribute('title')||b.getAttribute('data-original-title')})).slice(0,90)})");await fs.writeFile(path.join(evidence,'failure-'+phase+'.json'),JSON.stringify(d,null,2));console.log('Synthetic UI diagnostics '+JSON.stringify(d));await snap('failure-'+phase)}catch{}throw e}finally{ws.close()}
