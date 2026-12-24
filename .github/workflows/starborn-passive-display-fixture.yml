@@ -1,0 +1,26 @@
+name: Starborn isolated dormant cosmetic data fixture
+on:
+  push:
+    branches: [verify/starborn-passive-display-v2-dormant]
+    paths: ['src/passiveDisplayV2.*','src/main.tsx','sur-v2-fixture/**','.github/workflows/starborn-passive-display-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: node --test sur-v2-fixture/passive-display.test.mjs
+      - name: Preserve real game mechanics, sync, native identity and credentials
+        run: |
+          git diff --exit-code v0.1.28 -- src/App.tsx src/01_ribbon src/02_stats src/03_abilities src/04_sync src/99_settings src/data src/firebase.ts src/storage.ts src/somniel src-tauri
+          grep -Fq 'export const PRODUCTION_TRUST = null' src/passiveDisplayV2.mjs
+          grep -Fq 'startPassiveDisplay();' src/main.tsx
+      - run: npm install --no-audit --no-fund
+      - run: npm run build:web
+      - name: Factory compiled without enabling a production updater or altering native scope
+        run: test -s dist/index.html
