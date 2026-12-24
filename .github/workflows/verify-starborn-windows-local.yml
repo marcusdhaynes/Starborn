@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, ref: 5ac5db02975601399031da3e036bbabb3c1f37ee}
       - uses: actions/setup-node@v4
         with: {node-version: 24}
       - run: npm install --no-audit --no-fund
@@ -62,12 +62,20 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: 24}
       - run: npm install --no-audit --no-fund
-      - name: Unchanged canonical source typecheck (no failures suppressed)
+      - name: Verify held-only scope against exact unchanged canonical main
+        run: |
+          git diff --name-only 5ac5db02975601399031da3e036bbabb3c1f37ee HEAD | sort > /tmp/actual
+          printf '%s\n' .github/workflows/verify-starborn-windows-local.yml scripts/qualify-starborn-windows-local.mjs scripts/test-windows-update-guard.mjs src/updates/UpdateBanner.tsx src/updates/UpdatesSection.tsx src/updates/updateCheck.ts src/updates/useUpdateCheck.ts src/vite-env.d.ts | sort > /tmp/expected
+          diff -u /tmp/expected /tmp/actual
+          git diff --stat 5ac5db02975601399031da3e036bbabb3c1f37ee HEAD
+      - name: Full candidate typecheck (no failures suppressed)
         run: npm run lint
+      - name: Windows APK-release guard and unchanged non-Windows behavior
+        run: node --experimental-strip-types --test scripts/test-windows-update-guard.mjs
   native-windows:
     runs-on: windows-2022
     timeout-minutes: 30
@@ -78,6 +86,8 @@ jobs:
         with: {node-version: '24'}
       - uses: dtolnay/rust-toolchain@stable
       - name: Build authoritative app in existing Tauri identity (native EXE only)
+        env:
+          VITE_STARBORN_WINDOWS_FACTORY: 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -98,6 +108,9 @@ jobs:
           $exe=Join-Path $dir 'Starborn-windows-x64-unsigned-portable.exe'
           Copy-Item -LiteralPath $source.FullName -Destination $exe
           $hash=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $bytes=[IO.File]::ReadAllBytes($exe); $pe=[BitConverter]::ToInt32($bytes,60)
+          if ($bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a -or [BitConverter]::ToUInt32($bytes,$pe) -ne 0x4550 -or [BitConverter]::ToUInt16($bytes,$pe+4) -ne 0x8664) { throw 'Expected native PE x64' }
+          Write-Host 'PASS verified native PE x64 header'
           $sig=Get-AuthenticodeSignature $exe
           if ($sig.Status -ne 'NotSigned') { throw 'Expected unsigned test candidate' }
           if (@(Get-ChildItem -LiteralPath $dir -Force -Recurse -File).Count -ne 1) { throw 'Unexpected companion file' }

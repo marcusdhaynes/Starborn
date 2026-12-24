@@ -17,9 +17,11 @@ async function focus(selector,txt){assert.equal(await ev(`(()=>{let x=document.q
 async function label(name,txt){assert.equal(await ev(`(()=>{let l=[...document.querySelectorAll('label')].find(l=>l.textContent.trim()===${JSON.stringify(name)});let x=l?.parentElement.querySelector('input');if(!x)return false;x.scrollIntoView({block:'center'});x.focus();x.select();return document.activeElement===x})()`),true,name);await send('Input.insertText',{text:txt});}
 const local=key=>ev('localStorage.getItem('+JSON.stringify(key)+')');
 async function hp(value){await wait(()=>ev(`!!document.querySelector("[id='02_stats_life_component'] input")&&document.querySelector("[id='02_stats_life_component'] input").getClientRects().length>0`),'sheet HP control');await focus("[id='02_stats_life_component'] input",String(value));await wait(async()=>await local('vtt_hp_current')===String(value),'real HP update '+value);}
-async function openCodex(){
+async function pressOrb(duration){
  let p=await wait(()=>ev(`(()=>{let e=[...document.querySelectorAll('[class*="w-20 h-20 rounded-full border-2 cursor-pointer"]')].find(e=>{let q=e.getBoundingClientRect();return q.width>20&&q.height>20&&q.left>=0&&q.top>=0&&q.right<innerWidth&&q.bottom<innerHeight&&e.contains(document.elementFromPoint(q.left+q.width/2,q.top+q.height/2))});if(!e)return null;let q=e.getBoundingClientRect();return {x:q.left+q.width/2,y:q.top+q.height/2}})()`),'visible actual character orb');
- await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,x:p.x,y:p.y});await sleep(100);await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:p.x,y:p.y});
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,x:p.x,y:p.y});await sleep(duration);await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:p.x,y:p.y});
+}
+async function openCodex(){await pressOrb(100);
  await wait(()=>ev("document.body.innerText.toLowerCase().includes('hero name')&&document.body.innerText.toLowerCase().includes('bind codex')"),'actual character Codex');
 }
 async function openGame(){await click("button[aria-label='Open game sync']");await wait(()=>ev("document.body.innerText.toLowerCase().includes('host a game')"),'game menu')}
@@ -33,6 +35,10 @@ try{
  for(let i=0;i<files.length;i+=10){let expected=files.slice(i,i+10);let actual=await ev(`(async()=>Promise.all(${JSON.stringify(expected.map(f=>f.name))}.map(async name=>{let r=await fetch('/'+name.split('/').map(encodeURIComponent).join('/'));if(!r.ok)throw Error(name+' '+r.status);let a=await r.arrayBuffer();let h=await crypto.subtle.digest('SHA-256',a);return {name,bytes:a.byteLength,sha:Array.from(new Uint8Array(h)).map(v=>v.toString(16).padStart(2,'0')).join('')}})))()`);assert.deepEqual(actual,expected);}
  console.log('PASS exact embedded asset bytes '+files.length);
  await snap('native-home');
+ await pressOrb(700);
+ await wait(()=>ev("!!document.querySelector('section[aria-label=Updates]')&&document.querySelector('section[aria-label=Updates]').textContent.includes('Automatic updates are unavailable for this Windows portable build.')"),'real Windows-only guard in native Settings');
+ assert.equal(await ev("!!document.querySelector('section[aria-label=Updates] button')"),false);assert.equal(await ev("document.body.innerText.toLowerCase().includes('update available')"),false);await snap('native-windows-update-disabled');await button('Close');
+ console.log('PASS actual Windows update section explicitly unavailable; no APK update/check UI or ribbon');
  await button('Retrieve Map');await wait(async()=>await local('tabletop_is_thrown')==='false','retrieve local map');
  await openCodex();
  await label('Hero Name','Fixture Hero');await label('Epithet/Mantle','Fixture Mantle');await label('Race','Fixture Race');await focus("textarea[placeholder*='cosmic origins']",'Synthetic local character biography only.');
