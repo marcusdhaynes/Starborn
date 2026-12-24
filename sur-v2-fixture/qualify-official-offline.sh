@@ -26,7 +26,7 @@ test "$stable" -ge 2 || { echo 'Actual offline isolation unconfirmed; refuse app
 grep -Ei 'Active default network: (none|null)' "$cap/connectivity.txt"
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
-adb shell wm size 1280x800
+adb shell wm size 960x600
 adb shell wm density 160
 # Dedicated empty AVD; kill only unrelated launcher before installing.
 adb shell am force-stop com.google.android.apps.nexuslauncher || true
@@ -60,6 +60,22 @@ if wanted=='@web':
  for n in nodes:
   if n.get('class')=='android.webkit.WebView':
    print(*bounds(n));sys.exit(0)
+elif wanted.startswith('@hp'):
+ # Locate only actual current HP field under the HP label, not MAX or
+ # TEMP or another game control. Source confirms current HP is left of MAX.
+ labels=[n for n in nodes if n.get('text','').strip().casefold()=='hp']
+ maximum=[n for n in nodes if n.get('text','').strip().casefold()=='max']
+ if labels and maximum:
+  h=bounds(labels[0]);m=bounds(maximum[0]);cx=(h[0]+h[2])/2
+  candidates=[]
+  for n in nodes:
+   if n.get('class')!='android.widget.EditText':continue
+   b=bounds(n);t=n.get('text','');center=(b[0]+b[2])/2
+   if h[3]-2<=b[1]<=h[3]+55 and center<(m[0]+m[2])/2 and t.isdigit():
+    candidates.append((abs(center-cx),b,t))
+  if candidates:
+   _,b,t=min(candidates,key=lambda x:x[0])
+   if ':' not in wanted or t==wanted.split(':',1)[1]:print(*b,t);sys.exit(0)
 elif wanted=='@note':
  for n in nodes:
   if n.get('class')=='android.widget.EditText' and ('campaign' in (n.get('text','')+n.get('content-desc','')).lower() or 'astral temple' in n.get('text','').lower() or 'STARBORN_OFFLINE_SYNTHETIC' in n.get('text','')):
@@ -99,7 +115,9 @@ tap(){ local l t r b;read -r l t r b <<<"$(query "$1")";adb shell input tap "$((
 launch(){
   adb shell am start -W -n "$activity"|tee "$cap/launch.txt"
   grep -iq 'Status: ok' "$cap/launch.txt"
-  query 'Retrieve Map' 10 >"$cap/retrieve-map-bounds.txt"
+  sleep 3
+  adb exec-out screencap -p >"$cap/early-launch.png" || true
+  query 'Retrieve Map' 7 >"$cap/retrieve-map-bounds.txt"
   adb shell dumpsys activity activities > "$cap/activities.txt"
   grep -E 'mResumedActivity|topResumedActivity' "$cap/activities.txt"|grep -F "$PKG"
   adb shell pidof "$PKG"
@@ -107,47 +125,28 @@ launch(){
   cp "$cap/ui.xml" "$cap/tabletop.xml"
   echo 'PASS actual signed native tabletop: Retrieve Map visible, foreground process and WebView'
 }
-journal(){
-  # The exact official source defines a 270 CSS px pentacle in the
-  # lower-right of the tabletop, scaled .379167, with Journal icon
-  # at CSS (223-45,239-45). At the tested 160 dpi viewport, obtain the
-  # actual WebView bounds from accessibility and long-press that icon.
-  # Verify the actual Notebook label before typing anything.
-  if ! query Notebook 1 >/dev/null;then
-    local l t r b x y ml mt mr mb
-    read -r l t r b <<<"$(query @web)"
-    read -r ml mt mr mb <<<"$(query "Retrieve Map")"
-    x=$((r-35));y=$((mb-29))
-    echo "Journal icon derived from exact source and observed WebView bounds: $x,$y" >&2
-    adb shell input swipe "$x" "$y" "$x" "$y" 780
-    if ! query Notebook 3 >/dev/null;then
-      # A tappable labelled Journal node can be used when accessibility exposes it.
-      if query Journal 1 >/dev/null;then
-        local jl jt jr jb; read -r jl jt jr jb <<<"$(query Journal 1)"
-        adb shell input swipe "$(((jl+jr)/2))" "$(((jt+jb)/2))" "$(((jl+jr)/2))" "$(((jt+jb)/2))" 780
-      fi
-      query Notebook 5 >/dev/null
-    fi
-  fi
-  tap Notebook
-  query @note 6 >/dev/null
-}
+# The prior actual portrait emulator evidence showed the floating Game Sync
+# button overlays the Journal icon. Do not touch that network control;
+# qualify a genuine core local game statistic instead.
 launch
-journal
-cp "$cap/ui.xml" "$cap/notebook-before.xml"
-tap @note
+read -r l t r b original <<<"$(query @hp 5)"
+test "$original" != 7
+echo "Actual before synthetic HP=$original bounds=$l,$t,$r,$b"
+cp "$cap/ui.xml" "$cap/hp-before.xml"
+adb shell input tap "$(((l+r)/2))" "$(((t+b)/2))"
 adb shell input keyevent KEYCODE_MOVE_END
-adb shell input text STARBORN_OFFLINE_SYNTHETIC_CI
-query '@contains:STARBORN_OFFLINE_SYNTHETIC_CI' 6 >/dev/null
-cp "$cap/ui.xml" "$cap/notebook-written.xml"
-adb shell input keyevent KEYCODE_BACK
+for i in $(seq 1 "${#original}");do adb shell input keyevent KEYCODE_DEL;done
+adb shell input keyevent KEYCODE_MOVE_END
+adb shell input text 7
+query '@hp:7' 8 >/dev/null
+cp "$cap/ui.xml" "$cap/hp-written.xml"
+adb shell input keyevent KEYCODE_BACK || true
 sleep 2
 adb shell am force-stop "$PKG"
 launch
-journal
-query '@contains:STARBORN_OFFLINE_SYNTHETIC_CI' 8 >/dev/null
-cp "$cap/ui.xml" "$cap/notebook-retained.xml"
-adb exec-out screencap -p >"$cap/notebook-retained.png"
+query '@hp:7' 8 >/dev/null
+cp "$cap/ui.xml" "$cap/hp-retained.xml"
+adb exec-out screencap -p >"$cap/hp-retained.png"
 after=$(adb shell dumpsys package "$PKG"|sed -n 's/^[[:space:]]*firstInstallTime=//p'|head -1|tr -d '\r');test "$first" = "$after"
 adb shell dumpsys connectivity >"$cap/connectivity-after.txt";grep -Ei 'Active default network: (none|null)' "$cap/connectivity-after.txt"
-echo 'PASS exact official signed Starborn local tabletop + synthetic journal note survives cold process relaunch, offline. No login, room or network service action.'
+echo 'PASS exact official signed Starborn local tabletop + actual synthetic HP survives cold process relaunch, offline. No login, room or network service action.'
