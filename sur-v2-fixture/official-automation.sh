@@ -136,7 +136,7 @@ serial=$(adb get-serialno|tr -d '\r');[[ "$serial" == emulator-* ]]
 test "$(adb shell getprop ro.kernel.qemu|tr -d '\r')" = 1
 api=$(adb shell getprop ro.build.version.sdk|tr -d '\r');cap="$RUNNER_TEMP/starborn-proof/api-$api";mkdir -p "$cap"
 abis=$(adb shell getprop ro.product.cpu.abilist|tr -d '\r');bridge=$(adb shell getprop ro.dalvik.vm.native.bridge|tr -d '\r')
-echo "Exact official native ABI $abis bridge $bridge";[[ ",$abis," == *,arm64-v8a,* ]]&&[[ -n "$bridge"&&"$bridge" != 0 ]]
+echo "Exact official native ABI $abis bridge $bridge";[[ ",$abis," == *,arm64-v8a,* ]] && [[ -n "$bridge" && "$bridge" != 0 ]]
 stable=0
 for i in {1..35};do
  adb shell cmd connectivity airplane-mode enable >/dev/null 2>&1 || true;adb shell svc wifi disable >/dev/null 2>&1 || true;adb shell svc data disable >/dev/null 2>&1 || true
