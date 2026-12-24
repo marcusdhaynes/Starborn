@@ -34,6 +34,30 @@ jobs:
           // Somniel mirror is diagnostic only; never modify or redirect.
           try{const url='https://www.somniel.com/Starborn/';const r=await fetch(url,{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(12000)});let body=Buffer.from(await r.arrayBuffer());console.log('Somniel mirror HTTP',r.status,'same entry bytes?',hash(body)===hash(live),'redirect target',r.headers.get('location')||'none');}catch(e){console.log('Somniel mirror not verified:',e.message)}
           NODE
+      - name: Read actual Projects Starborn card and compare both Somniel route asset bytes
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const hash=b=>createHash('sha256').update(b).digest('hex'), root='https://www.somniel.com/';
+          const canonical='https://marcusdhaynes.github.io/Starborn/';
+          const local=Object.fromEntries(fs.readdirSync('dist/assets').filter(p=>/\.(js|css|wasm)$/.test(p)).map(p=>[p,hash(fs.readFileSync('dist/assets/'+p))]));
+          async function read(url){let r=await fetch(url,{redirect:'manual',cache:'no-store',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(20000)});return {status:r.status,location:r.headers.get('location'),body:Buffer.from(await r.arrayBuffer())}}
+          const p=await read(root+'projects/');console.log('Actual Projects HTTP',p.status,'redirect',p.location||'none');let html=p.body.toString();
+          for(const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']*starborn[^"']*)["'][^>]*>/gi))console.log('Starborn card anchor',m[1]);
+          for(const m of html.matchAll(/.{0,80}starborn.{0,120}/gi)){let x=m[0];if(/href|\/starborn|live|download|src=/.test(x))console.log('Starborn card context',x.trim().slice(0,200))}
+          for(const route of ['starborn/','Starborn/']){
+            let u=root+route,r=await read(u),s=r.body.toString();console.log('Somniel route',u,'HTTP',r.status,'redirect',r.location||'none','index SHA',hash(r.body));
+            let title=s.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]||'';console.log('Route title',title);
+            for(const m of s.matchAll(/<iframe\b[^>]*src\s*=\s*["']([^"']+)["']/gi))console.log('Iframe source',m[1]);
+            let refs=[...s.matchAll(/<(?:script|link)\b[^>]*(?:src|href)\s*=\s*["']([^"']+\.(?:js|css|wasm)(?:\?[^"']*)?)["']/gi)].map(m=>m[1]);
+            for(const ref of [...new Set(refs)]){
+              let v=new URL(ref,u);if(![new URL(root).origin,new URL(canonical).origin].includes(v.origin)){console.log('Third-party reference only (not fetched)',v.origin);continue}
+              let a=await read(v.href),name=v.pathname.split('/').at(-1),digest=hash(a.body);
+              console.log('Somniel static asset',v.href,'HTTP',a.status,'bytes',a.body.length,'SHA',digest,'matches current canonical exact filename',local[name]===digest,'matches any current asset',Object.values(local).includes(digest));
+            }
+          }
+          NODE
   source-typecheck:
     runs-on: ubuntu-24.04
     steps:
