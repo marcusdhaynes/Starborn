@@ -2,6 +2,10 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { startPassiveDisplay } from './passiveDisplayV2.mjs';
+import './passiveDisplayV2.css';
+// No production trust, feed, storage access or display mutations in this build.
+startPassiveDisplay();
 import { initSomnielLogin } from './somniel/SomnielLogin';
 
 // Somniel Login: complete any returning OAuth sign-in / restore session.
