@@ -29,7 +29,7 @@ export async function verifyPassiveFixture(manifest,object,pin,minimum=0){
   const signature=b64decode(top.signature,128);
   if(signature.length!==64||!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,signature,te.encode(canonical(m))))throw Error('signature');
   const v=read(object,MAX_OBJECT);if(!exact(v,'focusRing,selection')||!['normal','high-contrast'].includes(v.focusRing)||!['normal','high-contrast'].includes(v.selection))throw Error('passive schema');
-  return Object.freeze({sequence:m.sequence,motion:v.focusRing,selection:v.spacing});
+  return Object.freeze({sequence:m.sequence,focusRing:v.focusRing,selection:v.selection});
 }
 export class PassiveFixtureSlot {
   #store;#root;#pin;
