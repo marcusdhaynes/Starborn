@@ -25,15 +25,15 @@ jobs:
           repo=repos/marcusdhaynes/Starborn
           gh api "$repo/actions/runs/51539943860" > run.json
           gh api "$repo/actions/jobs/159286176132" > original-native.json
-          gh api "$repo/actions/jobs/159286176132/logs" > original-native.log
+          gh api --allow-escape-sequences "$repo/actions/jobs/159286176132/logs" > original-native.log
           gh api "$repo/actions/jobs/159286176178" > original-typecheck.json
-          gh api "$repo/actions/jobs/159286176178/logs" > original-typecheck.log
+          gh api --allow-escape-sequences "$repo/actions/jobs/159286176178/logs" > original-typecheck.log
           gh api "$repo/actions/jobs/159289627723" > final-authority.json
-          gh api "$repo/actions/jobs/159289627723/logs" > final-authority.log
+          gh api --allow-escape-sequences "$repo/actions/jobs/159289627723/logs" > final-authority.log
           gh api "$repo/actions/artifacts/17749995144" > exe-metadata.json
-          gh api "$repo/actions/artifacts/17749995144/zip" > exe.zip
+          gh api --allow-escape-sequences "$repo/actions/artifacts/17749995144/zip" > exe.zip
           gh api "$repo/actions/artifacts/17748514216" > evidence-metadata.json
-          gh api "$repo/actions/artifacts/17748514216/zip" > evidence.zip
+          gh api --allow-escape-sequences "$repo/actions/artifacts/17748514216/zip" > evidence.zip
       - name: Verify original runtime steps, final canonical authority, pristine archive, PE x64 unsigned and synthetic evidence
         run: |
           python - <<'PY'
