@@ -1,0 +1,62 @@
+name: Starborn exact official APK offline tabletop and journal
+on:
+  push:
+    branches: [verify/starborn-official-offline-journal-api34-36]
+    paths: ['sur-v2-fixture/**', '.github/workflows/starborn-official-offline-journal.yml']
+permissions:
+  contents: read
+jobs:
+  official:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34,36]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: android-actions/setup-android@v4
+        with: {packages: 'platform-tools platforms;android-35 build-tools;35.0.0'}
+      - name: Download exact immutable public native APK; verify release and permanent signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/official.apk"
+          curl --fail --location --retry 3 --proto '=https' -o "$APK" https://github.com/marcusdhaynes/Starborn/releases/download/v0.1.28/Starborn-Android.apk
+          test "$(stat -c %s "$APK")" = 7207166
+          echo "824a7dcf387351c3f83838a9b292d62088d2cdc08f4a31c60fad8b5469846b0f  $APK"|sha256sum -c -
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"|tee "$RUNNER_TEMP/certs.txt"
+          grep -Eq 'Verified using v2 scheme.*: true' "$RUNNER_TEMP/certs.txt"
+          grep -Eq 'Verified using v3 scheme.*: true' "$RUNNER_TEMP/certs.txt"
+          grep -Fqi 'certificate SHA-256 digest: d17255354d3fa640acd1ca9c2d21fba06736a4661948ec08961ccba622bf5f57' "$RUNNER_TEMP/certs.txt"
+          "$TOOLS/zipalign" -c -p 4 "$APK"
+          "$TOOLS/aapt" dump badging "$APK" >"$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.marcusdhaynes.starborn' versionCode='1028' versionName='0.1.28'" "$RUNNER_TEMP/badging.txt"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/badging.txt"
+          ! grep -q application-debuggable "$RUNNER_TEMP/badging.txt"
+      - name: Hosted emulator KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual official APK offline local tabletop and synthetic journal
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -memory 4096 -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          emulator-boot-timeout: 450
+          script: timeout --kill-after=15s 720s bash sur-v2-fixture/qualify-official-offline.sh
+      - name: Preserve offline-only synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Starborn-official-offline-api-${{ matrix.api }}
+          path: ${{ runner.temp }}/starborn-proof/
+          if-no-files-found: warn
+          retention-days: 1
