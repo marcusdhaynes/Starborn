@@ -54,7 +54,7 @@ for n in root.iter('node'):
  if n.get('package')!='android' or n.get('text')!="Pixel Launcher isn't responding":continue
  for x in root.iter('node'):
   if x.get('package')=='android' and x.get('resource-id')=='android:id/aerr_close' and bounds(x):
-   print('ANR',*bounds(x));sys.exit(2)
+   sys.exit(2)
 nodes=[n for n in root.iter('node') if n.get('package')==pkg and bounds(n)]
 if wanted=='@web':
  for n in nodes:
@@ -114,9 +114,10 @@ journal(){
   # actual WebView bounds from accessibility and long-press that icon.
   # Verify the actual Notebook label before typing anything.
   if ! query Notebook 1 >/dev/null;then
-    local l t r b x y
+    local l t r b x y ml mt mr mb
     read -r l t r b <<<"$(query @web)"
-    x=$((r-35));y=$((b-29))
+    read -r ml mt mr mb <<<"$(query "Retrieve Map")"
+    x=$((r-35));y=$((mb-29))
     echo "Journal icon derived from exact source and observed WebView bounds: $x,$y" >&2
     adb shell input swipe "$x" "$y" "$x" "$y" 780
     if ! query Notebook 3 >/dev/null;then
