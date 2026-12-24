@@ -1,0 +1,108 @@
+name: Starborn exact Windows artifact read-only hold audit
+on:
+  push:
+    branches: [verify/starborn-windows-artifact-audit]
+    paths: ['.github/workflows/verify-starborn-windows-artifact-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Exact held source and no main or release mutation
+        run: |
+          test "$(git diff --name-only 6542eebd9d0bd321d8f81c07ce2c5d6239b1e366 HEAD)" = '.github/workflows/verify-starborn-windows-artifact-audit.yml'
+          git diff --stat 5ac5db02975601399031da3e036bbabb3c1f37ee 6542eebd9d0bd321d8f81c07ce2c5d6239b1e366
+      - name: Retrieve immutable original native proof, final successful authority, and exact artifact archives (read only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/held-starborn-audit"; mkdir -p "$d"; cd "$d"
+          repo=repos/marcusdhaynes/Starborn
+          gh api "$repo/actions/runs/51539943860" > run.json
+          gh api "$repo/actions/jobs/159286176132" > original-native.json
+          gh api "$repo/actions/jobs/159286176132/logs" > original-native.log
+          gh api "$repo/actions/jobs/159286176178" > original-typecheck.json
+          gh api "$repo/actions/jobs/159286176178/logs" > original-typecheck.log
+          gh api "$repo/actions/jobs/159289627723" > final-authority.json
+          gh api "$repo/actions/jobs/159289627723/logs" > final-authority.log
+          gh api "$repo/actions/artifacts/17749995144" > exe-metadata.json
+          gh api "$repo/actions/artifacts/17749995144/zip" > exe.zip
+          gh api "$repo/actions/artifacts/17748514216" > evidence-metadata.json
+          gh api "$repo/actions/artifacts/17748514216/zip" > evidence.zip
+      - name: Verify original runtime steps, final canonical authority, pristine archive, PE x64 unsigned and synthetic evidence
+        run: |
+          python - <<'PY'
+          import pathlib,os,json,hashlib,struct,zipfile,re,io
+          d=pathlib.Path(os.environ['RUNNER_TEMP'])/'held-starborn-audit'
+          source='6542eebd9d0bd321d8f81c07ce2c5d6239b1e366'; run_id=51539943860
+          load=lambda n:json.loads((d/n).read_text())
+          h=lambda b:hashlib.sha256(b).hexdigest()
+          def log(name):
+            b=(d/name).read_bytes()
+            if b[:2]==b'PK':
+              with zipfile.ZipFile(io.BytesIO(b)) as z:return '\n'.join(z.read(n).decode('utf-8','replace') for n in z.namelist() if n.endswith('.txt') or n.endswith('.log'))
+            return b.decode('utf-8','replace')
+          def job(file,expected,name,steps):
+            j=load(file);assert j['id']==expected and j['run_id']==run_id and j['name']==name and j['conclusion']=='success'
+            assert j.get('head_sha',source)==source
+            for step in steps:
+              assert any(x['name']==step and x['conclusion']=='success' for x in j['steps']),step
+          r=load('run.json');assert r['id']==run_id and r['head_sha']==source and r['conclusion']=='success'
+          job('original-native.json',159286176132,'native-windows',['Build authoritative app in existing Tauri identity (native EXE only)','Pin unsigned candidate and exact built asset manifest','Firewall deny and actual Windows WebView2 offline character/game/HP and reopen'])
+          job('original-typecheck.json',159286176178,'source-typecheck',['Verify held-only scope against exact unchanged canonical main','Full candidate typecheck (no failures suppressed)','Windows APK-release guard and unchanged non-Windows behavior'])
+          job('final-authority.json',159289627723,'source-authority',['Rebuild current Pages and compare byte-exact actual canonical public assets','Read actual Projects Starborn card and compare both Somniel route asset bytes'])
+          exe_hash='a91536b0dbb65ddb5f42bf544860bc3d3de265dbad8e3552fa970f4c2f0e334e'; exe_name='Starborn-windows-x64-unsigned-portable.exe'
+          native=log('original-native.log')
+          for phrase in ['PASS verified native PE x64 header','Exact held candidate unsigned SHA256='+exe_hash+' size=3520512 Authenticode=NotSigned; built assets=4','PASS: all profiles enabled; 2 verified outbound app/runtime deny rules before launch','PASS exact embedded asset bytes 4','PASS actual Windows update section explicitly unavailable; no APK update/check UI or ribbon','PASS actual local character name/class/race/bio saved by UI','PASS actual local game creation/snapshot and distinct outside-game HP adjustment, no remote sync','PASS synthetic guest character and sheet retained across actual process exit/relaunch','PASS genuine local game rejoin restored exact previously saved HP and owner role after process reopen, no real account or external room','Artifact Starborn-Windows-x64-held-unsigned-EXE.zip successfully finalized. Artifact ID 17749995144']:
+            assert phrase in native,phrase
+          assert native.count('PASS: clean close exit 0')>=2
+          types=log('original-typecheck.log');assert 'pass 4' in types and 'fail 0' in types
+          auth=log('final-authority.log');assert 'Canonical public source exact current main 5ac5db02975601399031da3e036bbabb3c1f37ee' in auth and 'Canonical public index SHA 367d8e88bd49fd6e1576a618e74df735e680442775daaa1f17519db002e64922' in auth
+          assert all(p in auth for p in ['c66d78b4fcd3c213238f84eaf9e532516d3b09278631431bf30b7cb8f40bdf82','f780de5a986adb40df58747c680615b23ca8521c3ac9383c572dcf63d7ca4798','9ee5074c6df30c8e8ec73994972d3937df8fd6cd0d33fe947a8b052de150ddcb'])
+          def archive(which,artifact_id,name,size,digest):
+            m=load(which+'-metadata.json');b=(d/(which+'.zip')).read_bytes()
+            assert m['id']==artifact_id and m['name']==name and m['expired'] is False and m['workflow_run']['id']==run_id and m['workflow_run']['head_sha']==source
+            assert m['size_in_bytes']==len(b)==size and m['digest']=='sha256:'+digest and h(b)==digest
+            z=zipfile.ZipFile(io.BytesIO(b));assert z.testzip() is None
+            print('Exact archive',artifact_id,name,len(b),h(b),'entries:',z.namelist());return z
+          with archive('exe',17749995144,'Starborn-Windows-x64-held-unsigned-EXE',1747752,'79ba6fb0689d55520336a445f5726b36133d934b80b98563e0f37ad1ab32a054') as z:
+            assert z.namelist()==[exe_name];b=z.read(exe_name);assert len(b)==3520512 and h(b)==exe_hash
+            pe=struct.unpack_from('<I',b,60)[0]
+            assert b[:2]==b'MZ' and b[pe:pe+4]==b'PE\x00\x00' and struct.unpack_from('<H',b,pe+4)[0]==0x8664
+            opt=pe+24;assert struct.unpack_from('<H',b,opt)[0]==0x20b and struct.unpack_from('<I',b,opt+108)[0]>=5
+            assert struct.unpack_from('<II',b,opt+112+8*4)==(0,0),'Authenticode security directory must be absent'
+            print('Exact raw single PE x64 unsigned EXE',len(b),h(b),'no companions')
+          with archive('evidence',17748514216,'Starborn-Windows-offline-evidence',1210139,'98337aee2c0290416ac15280e142f9354c8301e4cb10cbf50adaf67eb6203cf9') as z:
+            names={'asset-manifest.json','resolved-package-lock.json','native-home.png','native-windows-update-disabled.png','native-character-editor.png','native-local-game.png','native-rejoin.png','synthetic-state.json'}
+            assert set(z.namelist())==names,z.namelist()
+            a=json.loads(z.read('asset-manifest.json'));assert len(a)==4 and any(x['name']=='index.html' for x in a)
+            assert all(isinstance(x['bytes'],int) and x['bytes']>0 and re.fullmatch('[0-9a-f]{64}',x['sha']) for x in a)
+            lock_hash=h(z.read('resolved-package-lock.json'));assert 'Resolved dependency lock SHA256='+lock_hash.upper() in native or 'Resolved dependency lock SHA256='+lock_hash in native
+            state=json.loads(z.read('synthetic-state.json'));assert set(state)=={'code','hp1','hp2'} and re.fullmatch('[A-Z2-9]{6}',state['code']) and state['hp1']!=state['hp2']
+            for p in names:
+              if p.endswith('.png'):
+                b=z.read(p);assert b[:8]==b'\x89PNG\r\n\x1a\n' and b[12:16]==b'IHDR'
+                w,ht=struct.unpack_from('>II',b,16);assert w>100 and ht>100
+                print('Actual native screenshot evidence',p,w,ht,h(b))
+            print('Four embedded asset hashes, exact generated dependency lock, and distinct synthetic HP state verified.')
+          print('PASS independent read-only original native/exact artifact audit; no executable run or publication.')
+          PY
+      - name: Proposed separate non-latest tag is absent (read-only no release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=windows-factory-v0.1.0-6542eeb
+          for path in "git/ref/tags/$tag" "releases/tags/$tag"; do
+            if gh api "repos/marcusdhaynes/Starborn/$path" > /tmp/starborn-check.json 2>/tmp/starborn-check.err; then
+              echo "Tag or release already exists; hold"; exit 1
+            fi
+            grep -q 'HTTP 404' /tmp/starborn-check.err
+          done
+          echo "Proposed unused tag: $tag (not created)"
+          echo "Review only: unsigned portable Windows x64 factory, system WebView2, offline guest character and local same-device game. Online multiplayer, account/auth, AI and updates not qualified. No new default/latest, no release publication."
